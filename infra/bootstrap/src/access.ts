@@ -30,6 +30,22 @@ function bucketCondition(bucketName: pulumi.Output<string>): pulumi.Output<strin
   return pulumi.interpolate`resource.name == "projects/_/buckets/${bucketName}" || resource.name.startsWith("projects/_/buckets/${bucketName}/")`;
 }
 
+/** The roles for administering the organization by hand, besides access to the state buckets. */
+const manualAdministrationRoles = [
+  'roles/privilegedaccessmanager.admin',
+  'roles/iam.securityAdmin',
+  'roles/resourcemanager.projectMover',
+  'roles/billing.viewer',
+  'roles/serviceusage.serviceUsageAdmin',
+  'roles/orgpolicy.policyAdmin',
+  'roles/resourcemanager.tagAdmin',
+  'roles/iam.serviceAccountAdmin',
+  'roles/iam.workloadIdentityPoolAdmin',
+];
+
+/** The condition limiting a role to the buckets holding the Pulumi state of both stacks. */
+const stateBucketsCondition = pulumi.interpolate`${bucketCondition(bootstrapStateBucketName)} || ${bucketCondition(foundationStateBucketName)}`;
+
 /** Temporary elevation for administering the organization by hand, including applying this stack. */
 new gcp.privilegedaccessmanager.Entitlement(
   'manual-administration',
@@ -43,19 +59,8 @@ new gcp.privilegedaccessmanager.Entitlement(
         resourceType: 'cloudresourcemanager.googleapis.com/Organization',
         resource: pulumi.interpolate`//cloudresourcemanager.googleapis.com/organizations/${organization.orgId}`,
         roleBindings: [
-          { role: 'roles/privilegedaccessmanager.admin' },
-          { role: 'roles/iam.securityAdmin' },
-          { role: 'roles/resourcemanager.projectMover' },
-          { role: 'roles/billing.viewer' },
-          { role: 'roles/serviceusage.serviceUsageAdmin' },
-          { role: 'roles/orgpolicy.policyAdmin' },
-          { role: 'roles/resourcemanager.tagAdmin' },
-          { role: 'roles/iam.serviceAccountAdmin' },
-          { role: 'roles/iam.workloadIdentityPoolAdmin' },
-          {
-            role: 'roles/storage.admin',
-            conditionExpression: pulumi.interpolate`${bucketCondition(bootstrapStateBucketName)} || ${bucketCondition(foundationStateBucketName)}`,
-          },
+          ...manualAdministrationRoles.map((role) => ({ role })),
+          { role: 'roles/storage.admin', conditionExpression: stateBucketsCondition },
         ],
       },
     },
@@ -66,6 +71,38 @@ new gcp.privilegedaccessmanager.Entitlement(
   },
   { dependsOn: [pamServiceAgentRole], protect: true },
 );
+
+/** The name part of a role, such as `iam-security-admin` for `roles/iam.securityAdmin`. */
+function roleSlug(role: string): string {
+  return role
+    .replace(/^roles\//, '')
+    .replaceAll('.', '-')
+    .replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
+// The organization admins hold the manual administration roles permanently, replacing PAM
+for (const role of manualAdministrationRoles) {
+  new gcp.organizations.IAMMember(`organization-admins-${roleSlug(role)}`, {
+    orgId: organization.orgId,
+    role,
+    member: organizationAdminsGroup,
+  });
+}
+
+new gcp.organizations.IAMMember('organization-admins-storage-admin-state-buckets', {
+  orgId: organization.orgId,
+  role: 'roles/storage.admin',
+  member: organizationAdminsGroup,
+  condition: { title: 'Pulumi state buckets', expression: stateBucketsCondition },
+});
+
+/** The roles for applying the foundation. */
+const automatedAdministrationRoles = [
+  'roles/resourcemanager.folderAdmin',
+  'roles/resourcemanager.projectCreator',
+  'roles/billing.user',
+  'roles/serviceusage.serviceUsageAdmin',
+];
 
 /** Temporary elevation for applying the foundation from its main branch. */
 new gcp.privilegedaccessmanager.Entitlement(
@@ -81,12 +118,7 @@ new gcp.privilegedaccessmanager.Entitlement(
       gcpIamAccess: {
         resourceType: 'cloudresourcemanager.googleapis.com/Organization',
         resource: pulumi.interpolate`//cloudresourcemanager.googleapis.com/organizations/${organization.orgId}`,
-        roleBindings: [
-          { role: 'roles/resourcemanager.folderAdmin' },
-          { role: 'roles/resourcemanager.projectCreator' },
-          { role: 'roles/billing.user' },
-          { role: 'roles/serviceusage.serviceUsageAdmin' },
-        ],
+        roleBindings: automatedAdministrationRoles.map((role) => ({ role })),
       },
     },
     maxRequestDuration: `${30 * 60}s`,
@@ -94,6 +126,15 @@ new gcp.privilegedaccessmanager.Entitlement(
   },
   { dependsOn: [pamServiceAgentRole] },
 );
+
+// The foundation provisioner holds the automated administration roles permanently, replacing PAM
+for (const role of automatedAdministrationRoles) {
+  new gcp.organizations.IAMMember(`organization-provisioner-${roleSlug(role)}`, {
+    orgId: organization.orgId,
+    role,
+    member: pulumi.interpolate`serviceAccount:${foundationProvisioner.email}`,
+  });
+}
 
 /** The sole holder of the organization admin role; other holders are removed. */
 new gcp.organizations.IAMBinding('organization-admin', {
