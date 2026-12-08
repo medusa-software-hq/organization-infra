@@ -16,7 +16,6 @@ function bucketCondition(bucketName: pulumi.Output<string>): pulumi.Output<strin
 
 /** The roles for administering the organization by hand, besides access to the state buckets. */
 const manualAdministrationRoles = [
-  'roles/privilegedaccessmanager.admin',
   'roles/iam.securityAdmin',
   'roles/resourcemanager.projectMover',
   'roles/billing.viewer',
