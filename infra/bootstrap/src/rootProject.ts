@@ -65,16 +65,6 @@ export const serviceUsageApi = new gcp.projects.Service('service-usage-api', {
   disableOnDestroy: false,
 });
 
-/** The Privileged Access Manager API in the root project, for automation requesting grants. */
-export const privilegedAccessManagerApi = new gcp.projects.Service(
-  'privileged-access-manager-api',
-  {
-    project: rootProject.projectId,
-    service: 'privilegedaccessmanager.googleapis.com',
-    disableOnDestroy: false,
-  },
-);
-
 /** The Cloud Billing API in the root project, for automation linking projects to billing. */
 export const cloudBillingApi = new gcp.projects.Service('cloud-billing-api', {
   project: rootProject.projectId,
