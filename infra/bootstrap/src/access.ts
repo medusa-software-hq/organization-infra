@@ -66,10 +66,10 @@ new gcp.privilegedaccessmanager.Entitlement(
     },
     maxRequestDuration: `${60 * 60}s`,
     requesterJustificationConfig: { unstructured: {} },
-    // Losing it locks out everyone but admin@
-    deletionPolicy: 'PREVENT',
+    // The organization admins hold its roles permanently, so it can be deleted
+    deletionPolicy: 'DELETE',
   },
-  { dependsOn: [pamServiceAgentRole], protect: true },
+  { dependsOn: [pamServiceAgentRole] },
 );
 
 /** The name part of a role, such as `iam-security-admin` for `roles/iam.securityAdmin`. */
