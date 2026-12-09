@@ -93,6 +93,8 @@ export const cluster = new gcp.container.Cluster(
 /**
  * The cluster's one node. Spot, at about a third of the price, as the solutions are internal
  * tools: Google may stop it at any time, and GKE brings it back once Spot capacity is available.
+ * An e2-standard-2, with 2 whole vCPUs and 8 GB, as GKE's own pods took most of an e2-medium's;
+ * one bigger node costs what a second small one would, without a second copy of GKE's pods.
  */
 new gcp.container.NodePool(
   'platform-spot',
@@ -103,7 +105,7 @@ new gcp.container.NodePool(
     location: clusterZone,
     nodeCount: 1,
     nodeConfig: {
-      machineType: 'e2-medium',
+      machineType: 'e2-standard-2',
       diskType: 'pd-balanced',
       diskSizeGb: 30,
       spot: true,
