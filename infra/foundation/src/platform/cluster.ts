@@ -60,6 +60,12 @@ export const cluster = new gcp.container.Cluster(
       workloadPool: pulumi.interpolate`${platformProject.projectId}.svc.id.goog`,
     },
     gatewayApiConfig: { channel: 'CHANNEL_STANDARD' },
+    // Mounts Secret Manager's secrets into pods as files, as their Workload Identity may read
+    // them, and refreshes the files when a new version is added
+    secretManagerConfig: {
+      enabled: true,
+      rotationConfig: { enabled: true, rotationInterval: '120s' },
+    },
     // The Gateway controller needs it
     addonsConfig: { httpLoadBalancing: { disabled: false } },
     // Upgrades restart the one node, so they happen at weekend nights

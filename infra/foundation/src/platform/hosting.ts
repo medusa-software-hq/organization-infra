@@ -205,7 +205,8 @@ function hostEnvironment(
     opts,
   );
 
-  // `edit` covers Kubernetes' own kinds; these route the environment and configure its backends
+  // `edit` covers Kubernetes' own kinds; these route the environment, configure its backends, and
+  // mount its secrets
   const gatewayResources = new k8s.rbac.v1.Role(
     `${resourceName}-gateway-resources`,
     {
@@ -219,6 +220,12 @@ function hostEnvironment(
         {
           apiGroups: ['networking.gke.io'],
           resources: ['gcpbackendpolicies', 'healthcheckpolicies'],
+          verbs: ['*'],
+        },
+        // What the Secret Manager add-on mounts into the environment's pods
+        {
+          apiGroups: ['secrets-store.csi.x-k8s.io'],
+          resources: ['secretproviderclasses'],
           verbs: ['*'],
         },
       ],
@@ -275,6 +282,11 @@ function hostEnvironment(
         {
           apiGroups: ['networking.gke.io'],
           resources: ['gcpbackendpolicies', 'healthcheckpolicies'],
+          verbs: ['get', 'list', 'watch'],
+        },
+        {
+          apiGroups: ['secrets-store.csi.x-k8s.io'],
+          resources: ['secretproviderclasses'],
           verbs: ['get', 'list', 'watch'],
         },
       ],
