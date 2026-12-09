@@ -24,10 +24,15 @@ export interface HostedEnvironment {
 
 /**
  * Hosts a solution in the shared cluster: a namespace per environment that its provisioner
- * deploys into, admitted to the shared Gateway, and a certificate for the hostnames under each
- * environment's domain.
+ * deploys into and its reader previews, admitted to the shared Gateway, and a certificate for the
+ * hostnames under each environment's domain. The reader is the email of the service account
+ * that previews the solution's stacks.
  */
-export function hostSolution(solutionId: string, environments: readonly HostedEnvironment[]) {
+export function hostSolution(
+  solutionId: string,
+  reader: pulumi.Input<string>,
+  environments: readonly HostedEnvironment[],
+) {
   const solutionDomain = `${solutionId}.${internalDomain}`;
 
   const domains = environments.map((environment) => {
@@ -102,12 +107,19 @@ export function hostSolution(solutionId: string, environments: readonly HostedEn
       { provider },
     );
 
-    hostEnvironment(solutionId, environment);
+    hostEnvironment(solutionId, reader, environment);
   }
 }
 
-/** Declares an environment's namespace, and lets its provisioner deploy there and nowhere else. */
-function hostEnvironment(solutionId: string, environment: HostedEnvironment) {
+/**
+ * Declares an environment's namespace, lets its provisioner deploy there and nowhere else, and
+ * lets the solution's reader see it.
+ */
+function hostEnvironment(
+  solutionId: string,
+  reader: pulumi.Input<string>,
+  environment: HostedEnvironment,
+) {
   const resourceName = `${solutionId}-${environment.name}`;
   const opts = { provider: kubernetesProvider };
 
@@ -224,6 +236,62 @@ function hostEnvironment(solutionId: string, environment: HostedEnvironment) {
         apiGroup: 'rbac.authorization.k8s.io',
       },
       subjects,
+    },
+    opts,
+  );
+
+  new gcp.projects.IAMMember(
+    `${resourceName}-reader-cluster-connector`,
+    {
+      project: platformProject.projectId,
+      role: clusterConnector.name,
+      member: pulumi.interpolate`serviceAccount:${reader}`,
+    },
+    { provider },
+  );
+
+  const readers = [{ kind: 'User', name: reader, apiGroup: 'rbac.authorization.k8s.io' }];
+
+  new k8s.rbac.v1.RoleBinding(
+    `${resourceName}-reader-view`,
+    {
+      metadata: { name: 'reader-view', namespace },
+      roleRef: { kind: 'ClusterRole', name: 'view', apiGroup: 'rbac.authorization.k8s.io' },
+      subjects: readers,
+    },
+    opts,
+  );
+
+  const gatewayResourcesView = new k8s.rbac.v1.Role(
+    `${resourceName}-gateway-resources-view`,
+    {
+      metadata: { name: 'gateway-resources-view', namespace },
+      rules: [
+        {
+          apiGroups: ['gateway.networking.k8s.io'],
+          resources: ['httproutes'],
+          verbs: ['get', 'list', 'watch'],
+        },
+        {
+          apiGroups: ['networking.gke.io'],
+          resources: ['gcpbackendpolicies', 'healthcheckpolicies'],
+          verbs: ['get', 'list', 'watch'],
+        },
+      ],
+    },
+    opts,
+  );
+
+  new k8s.rbac.v1.RoleBinding(
+    `${resourceName}-reader-gateway-resources-view`,
+    {
+      metadata: { name: 'reader-gateway-resources-view', namespace },
+      roleRef: {
+        kind: 'Role',
+        name: gatewayResourcesView.metadata.name,
+        apiGroup: 'rbac.authorization.k8s.io',
+      },
+      subjects: readers,
     },
     opts,
   );
