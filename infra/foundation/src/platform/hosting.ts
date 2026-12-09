@@ -1,0 +1,230 @@
+import * as gcp from '@pulumi/gcp';
+import * as k8s from '@pulumi/kubernetes';
+import * as pulumi from '@pulumi/pulumi';
+import { certificateMap, gatewayAccessLabel } from './gateway.ts';
+import { gatewayAddress, internalDomain, internalZone } from './ingress.ts';
+import { clusterConnector, kubernetesProvider } from './kubernetes.ts';
+import { platformProject, provider } from './project.ts';
+
+/** The ranges the load balancer's proxies and health checks reach the pods from. */
+const loadBalancerRanges = ['35.191.0.0/16', '130.211.0.0/22'];
+
+/** One of a solution's environments, as hosted in the shared cluster. */
+export interface HostedEnvironment {
+  /** The environment's name, like `staging`; its namespace is `<solution>-<name>`. */
+  readonly name: string;
+  /**
+   * The environment's label under the solution's domain, like `staging` in
+   * `app.staging.codefarm.internal.medusa.software`; none serves it at the solution's own domain.
+   */
+  readonly subdomain?: string;
+  /** The environment's project, whose `app-provisioner@` deploys into the namespace. */
+  readonly projectId: pulumi.Input<string>;
+}
+
+/**
+ * Hosts a solution in the shared cluster: a namespace per environment that its provisioner
+ * deploys into, admitted to the shared Gateway, and a certificate for the hostnames under each
+ * environment's domain.
+ */
+export function hostSolution(solutionId: string, environments: readonly HostedEnvironment[]) {
+  const solutionDomain = `${solutionId}.${internalDomain}`;
+
+  const domains = environments.map((environment) => {
+    const domain =
+      environment.subdomain === undefined
+        ? solutionDomain
+        : `${environment.subdomain}.${solutionDomain}`;
+
+    const authorization = new gcp.certificatemanager.DnsAuthorization(
+      `${solutionId}-${environment.name}`,
+      {
+        project: platformProject.projectId,
+        name: `${solutionId}-${environment.name}`,
+        domain,
+      },
+      { provider },
+    );
+
+    new gcp.dns.RecordSet(
+      `${solutionId}-${environment.name}-authorization`,
+      {
+        project: platformProject.projectId,
+        managedZone: internalZone.name,
+        name: authorization.dnsResourceRecords.apply((records) => records[0]!.name),
+        type: authorization.dnsResourceRecords.apply((records) => records[0]!.type),
+        ttl: 300,
+        rrdatas: [authorization.dnsResourceRecords.apply((records) => records[0]!.data)],
+      },
+      { provider },
+    );
+
+    // The authorization's record hides the zone's wildcard under this domain
+    new gcp.dns.RecordSet(
+      `${solutionId}-${environment.name}-wildcard`,
+      {
+        project: platformProject.projectId,
+        managedZone: internalZone.name,
+        name: `*.${domain}.`,
+        type: 'A',
+        ttl: 300,
+        rrdatas: [gatewayAddress.address],
+      },
+      { provider },
+    );
+
+    return { environment, domain, authorization };
+  });
+
+  const certificate = new gcp.certificatemanager.Certificate(
+    solutionId,
+    {
+      project: platformProject.projectId,
+      name: solutionId,
+      managed: {
+        domains: domains.map(({ domain }) => `*.${domain}`),
+        dnsAuthorizations: domains.map(({ authorization }) => authorization.id),
+      },
+    },
+    { provider },
+  );
+
+  for (const { environment, domain } of domains) {
+    new gcp.certificatemanager.CertificateMapEntry(
+      `${solutionId}-${environment.name}`,
+      {
+        project: platformProject.projectId,
+        name: `${solutionId}-${environment.name}`,
+        map: certificateMap.name,
+        hostname: `*.${domain}`,
+        certificates: [certificate.id],
+      },
+      { provider },
+    );
+
+    hostEnvironment(solutionId, environment);
+  }
+}
+
+/** Declares an environment's namespace, and lets its provisioner deploy there and nowhere else. */
+function hostEnvironment(solutionId: string, environment: HostedEnvironment) {
+  const resourceName = `${solutionId}-${environment.name}`;
+  const opts = { provider: kubernetesProvider };
+
+  const namespace = new k8s.core.v1.Namespace(
+    resourceName,
+    { metadata: { name: resourceName, labels: gatewayAccessLabel } },
+    opts,
+  ).metadata.name;
+
+  // The one small node is shared by every environment, so none may take more than its share
+  new k8s.core.v1.ResourceQuota(
+    resourceName,
+    {
+      metadata: { name: 'environment', namespace },
+      spec: {
+        hard: {
+          'requests.cpu': '400m',
+          'requests.memory': '1Gi',
+          'limits.memory': '1536Mi',
+          pods: '10',
+        },
+      },
+    },
+    opts,
+  );
+
+  // What containers that don't say otherwise get, since the quota needs every one to say
+  new k8s.core.v1.LimitRange(
+    resourceName,
+    {
+      metadata: { name: 'defaults', namespace },
+      spec: {
+        limits: [
+          {
+            type: 'Container',
+            defaultRequest: { cpu: '20m', memory: '64Mi' },
+            default: { memory: '128Mi' },
+          },
+        ],
+      },
+    },
+    opts,
+  );
+
+  // Reached only by its own pods and the load balancer, not by other environments
+  new k8s.networking.v1.NetworkPolicy(
+    resourceName,
+    {
+      metadata: { name: 'same-namespace-and-load-balancer', namespace },
+      spec: {
+        podSelector: {},
+        policyTypes: ['Ingress'],
+        ingress: [
+          { from: [{ podSelector: {} }] },
+          { from: loadBalancerRanges.map((cidr) => ({ ipBlock: { cidr } })) },
+        ],
+      },
+    },
+    opts,
+  );
+
+  const provisioner = pulumi.interpolate`app-provisioner@${environment.projectId}.iam.gserviceaccount.com`;
+
+  new gcp.projects.IAMMember(
+    `${resourceName}-app-provisioner-cluster-connector`,
+    {
+      project: platformProject.projectId,
+      role: clusterConnector.name,
+      member: pulumi.interpolate`serviceAccount:${provisioner}`,
+    },
+    { provider },
+  );
+
+  const subjects = [{ kind: 'User', name: provisioner, apiGroup: 'rbac.authorization.k8s.io' }];
+
+  new k8s.rbac.v1.RoleBinding(
+    `${resourceName}-app-provisioner-edit`,
+    {
+      metadata: { name: 'app-provisioner-edit', namespace },
+      roleRef: { kind: 'ClusterRole', name: 'edit', apiGroup: 'rbac.authorization.k8s.io' },
+      subjects,
+    },
+    opts,
+  );
+
+  // `edit` covers Kubernetes' own kinds; these route the environment and configure its backends
+  const gatewayResources = new k8s.rbac.v1.Role(
+    `${resourceName}-gateway-resources`,
+    {
+      metadata: { name: 'gateway-resources', namespace },
+      rules: [
+        {
+          apiGroups: ['gateway.networking.k8s.io'],
+          resources: ['httproutes'],
+          verbs: ['*'],
+        },
+        {
+          apiGroups: ['networking.gke.io'],
+          resources: ['gcpbackendpolicies', 'healthcheckpolicies'],
+          verbs: ['*'],
+        },
+      ],
+    },
+    opts,
+  );
+
+  new k8s.rbac.v1.RoleBinding(
+    `${resourceName}-app-provisioner-gateway-resources`,
+    {
+      metadata: { name: 'app-provisioner-gateway-resources', namespace },
+      roleRef: {
+        kind: 'Role',
+        name: gatewayResources.metadata.name,
+        apiGroup: 'rbac.authorization.k8s.io',
+      },
+      subjects,
+    },
+    opts,
+  );
+}
