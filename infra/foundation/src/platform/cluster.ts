@@ -1,7 +1,7 @@
 import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
 import { primaryLocation } from '../organization.ts';
-import { containerApi } from './apis.ts';
+import { containerApi, iamApi } from './apis.ts';
 import { clusterNodeTag, network, secondaryRangeNames, subnetwork } from './network.ts';
 import { platformProject, provider } from './project.ts';
 
@@ -16,7 +16,7 @@ export const clusterNode = new gcp.serviceaccount.Account(
     accountId: 'cluster-node',
     displayName: 'Cluster node',
   },
-  { provider },
+  { provider, dependsOn: [iamApi] },
 );
 
 export const clusterNodeMember = pulumi.interpolate`serviceAccount:${clusterNode.email}`;
