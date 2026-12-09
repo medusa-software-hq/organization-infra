@@ -63,7 +63,7 @@ export const kubernetesProvider = new k8s.Provider(
 
 /**
  * Lets a member reach the cluster's control plane, and nothing more: what it may do inside is up
- * to the cluster's RBAC. Also lets it read the project's number, which IAP's tokens name.
+ * to the cluster's RBAC. Also lets it read what the Google provider reads to look the cluster up.
  */
 export const clusterConnector = new gcp.projects.IAMCustomRole(
   'platform-cluster-connector',
@@ -75,6 +75,7 @@ export const clusterConnector = new gcp.projects.IAMCustomRole(
     permissions: [
       'container.clusters.get',
       'container.clusters.connect',
+      'compute.instanceGroupManagers.list',
       'resourcemanager.projects.get',
     ],
   },
