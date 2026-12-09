@@ -2,6 +2,7 @@ import * as gcp from '@pulumi/gcp';
 import * as k8s from '@pulumi/kubernetes';
 import * as pulumi from '@pulumi/pulumi';
 import { organizationAdminsGroup } from '../organization.ts';
+import { iamApi } from './apis.ts';
 import { cluster } from './cluster.ts';
 import { platformProject, provider } from './project.ts';
 
@@ -73,5 +74,5 @@ export const clusterConnector = new gcp.projects.IAMCustomRole(
     description: "Reaches the shared cluster's control plane; RBAC decides the rest",
     permissions: ['container.clusters.get', 'container.clusters.connect'],
   },
-  { provider },
+  { provider, dependsOn: [iamApi] },
 );
