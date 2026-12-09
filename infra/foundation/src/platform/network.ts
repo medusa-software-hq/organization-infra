@@ -56,3 +56,32 @@ new gcp.compute.Firewall(
   },
   { provider },
 );
+
+const router = new gcp.compute.Router(
+  'platform',
+  {
+    project: platformProject.projectId,
+    name: 'platform',
+    network: network.id,
+    region: primaryLocation,
+  },
+  { provider },
+);
+
+/**
+ * Lets the private nodes' pods reach the internet, for what Private Google Access doesn't cover,
+ * like the keys IAP signs its tokens with, on `www.gstatic.com`.
+ */
+new gcp.compute.RouterNat(
+  'platform',
+  {
+    project: platformProject.projectId,
+    name: 'platform',
+    router: router.name,
+    region: primaryLocation,
+    natIpAllocateOption: 'AUTO_ONLY',
+    sourceSubnetworkIpRangesToNat: 'ALL_SUBNETWORKS_ALL_IP_RANGES',
+    logConfig: { enable: true, filter: 'ERRORS_ONLY' },
+  },
+  { provider },
+);

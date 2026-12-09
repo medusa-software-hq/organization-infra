@@ -5,6 +5,7 @@ import {
   gatewayAddress,
   internalZone,
   platformProject,
+  sharedGateway,
 } from './platform/index.ts';
 import {
   codefarmBaseProject,
@@ -16,6 +17,7 @@ import {
   codefarmProductionProject,
   codefarmStagingProject,
 } from './solutions/codefarm/environments.ts';
+import './solutions/codefarm/hosting.ts';
 
 export const organizationId = organization.orgId;
 
@@ -25,6 +27,8 @@ export const platform = {
   cluster: { name: cluster.name, location: cluster.location },
   clusterNodeServiceAccount: clusterNode.email,
   gatewayAddress: gatewayAddress.address,
+  /** What solutions' HTTPRoutes name as their parent. */
+  sharedGateway,
   /** For the NS records that delegate the zone from the organization's Cloudflare zone. */
   internalNameServers: internalZone.nameServers,
 };
