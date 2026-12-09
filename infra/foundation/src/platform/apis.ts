@@ -9,6 +9,9 @@ function platformService(service: string) {
   });
 }
 
+/** For the cluster's service accounts and roles. */
+export const iamApi = platformService('iam.googleapis.com');
+
 /** For the network, the load balancer and its static IP. */
 export const computeApi = platformService('compute.googleapis.com');
 
