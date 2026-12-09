@@ -2,9 +2,12 @@ import { referenceRootGithubPool } from '@medusa/infra-common/rootGithubPool';
 import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
 
+/** The organization's primary domain. */
+export const organizationDomain = 'medusa.software';
+
 /** The GCP organization. */
 export const organization = gcp.organizations.getOrganizationOutput({
-  domain: 'medusa.software',
+  domain: organizationDomain,
 });
 
 /** The primary billing account; looking it up would need billing access for previews. */

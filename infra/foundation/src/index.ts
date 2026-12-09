@@ -1,5 +1,11 @@
 import { organization } from './organization.ts';
-import { platformProject } from './platform.ts';
+import {
+  cluster,
+  clusterNode,
+  gatewayAddress,
+  internalZone,
+  platformProject,
+} from './platform/index.ts';
 import {
   codefarmBaseProject,
   codefarmBaseProvisioner,
@@ -14,6 +20,14 @@ import {
 export const organizationId = organization.orgId;
 
 export const platformProjectId = platformProject.projectId;
+
+export const platform = {
+  cluster: { name: cluster.name, location: cluster.location },
+  clusterNodeServiceAccount: clusterNode.email,
+  gatewayAddress: gatewayAddress.address,
+  /** For the NS records that delegate the zone from the organization's Cloudflare zone. */
+  internalNameServers: internalZone.nameServers,
+};
 
 export const codefarm = {
   projectIds: {
