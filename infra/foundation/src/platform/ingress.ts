@@ -43,7 +43,7 @@ new gcp.dns.RecordSet(
   { provider },
 );
 
-// Anyone in the organization gets past IAP, as with Cloudflare Access; solutions decide the rest
+// Anyone in the organization gets past IAP; solutions decide the rest
 new gcp.projects.IAMMember(
   'organization-members-platform-iap',
   {

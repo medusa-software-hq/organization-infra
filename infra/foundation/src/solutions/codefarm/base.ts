@@ -31,35 +31,11 @@ const { provider } = codefarmBase;
 
 const baseServices = solutionBaselineServices('codefarm-x', codefarmBase);
 
-/** For the tokens the foundation leaves to admins, like the environments' Cloudflare minter tokens. */
+/** For the secrets the foundation leaves to admins, like the write-back GitHub App's key. */
 export const codefarmBaseSecretManagerApi = projectService(
   'codefarm-x',
   codefarmBaseProject.projectId,
   'secretmanager.googleapis.com',
-  { provider },
-);
-
-/**
- * Holds the secret of the OAuth client in the platform project, which Codefarm's Cloudflare
- * accounts sign people in with; only admins add it.
- */
-const googleSignInClientSecret = new gcp.secretmanager.Secret(
-  'codefarm-google-sign-in-client-secret',
-  {
-    project: codefarmBaseProject.projectId,
-    secretId: 'google-sign-in-client-secret',
-    replication: { userManaged: { replicas: [{ location: primaryLocation }] } },
-  },
-  { provider, dependsOn: [codefarmBaseSecretManagerApi] },
-);
-
-new gcp.secretmanager.SecretIamMember(
-  'codefarm-google-sign-in-client-secret-admins',
-  {
-    secretId: googleSignInClientSecret.id,
-    role: 'roles/secretmanager.secretVersionAdder',
-    member: organizationAdminsGroup,
-  },
   { provider },
 );
 

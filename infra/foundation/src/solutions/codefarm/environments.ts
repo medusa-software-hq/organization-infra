@@ -1,25 +1,13 @@
 import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
 import {
-  organizationAdminsGroup,
-  primaryLocation,
-  serviceAccountKeysAllowed,
-} from '../../organization.ts';
-import {
   type Environment,
   production,
   solutionBaselineServices,
   solutionProject,
   staging,
 } from '../convention.ts';
-import {
-  codefarm,
-  codefarmBase,
-  codefarmBaseProvisioner,
-  codefarmBaseSecretManagerApi,
-  codefarmFolder,
-  codefarmReader,
-} from './base.ts';
+import { codefarm, codefarmBaseProvisioner, codefarmFolder, codefarmReader } from './base.ts';
 
 /** Declares an environment's project, whose contents Codefarm's base stack manages. */
 function codefarmEnvironment(environment: Environment): gcp.organizations.Project {
@@ -62,40 +50,6 @@ function codefarmEnvironment(environment: Environment): gcp.organizations.Projec
       project: project.projectId,
       role: 'roles/iam.securityReviewer',
       member: pulumi.interpolate`serviceAccount:${codefarmReader.email}`,
-    },
-    { provider },
-  );
-
-  /**
-   * Holds the token Codefarm mints the environment's Cloudflare tokens with; only admins add it.
-   * Kept in the base project, out of the reach of the environment project's owners.
-   */
-  const minterToken = new gcp.secretmanager.Secret(
-    `codefarm-${environment.name}-cloudflare-minter-token`,
-    {
-      project: codefarmBase.project.projectId,
-      secretId: `cloudflare-${environment.name}-minter-token`,
-      replication: { userManaged: { replicas: [{ location: primaryLocation }] } },
-    },
-    { provider: codefarmBase.provider, dependsOn: [codefarmBaseSecretManagerApi] },
-  );
-
-  new gcp.secretmanager.SecretIamMember(
-    `codefarm-${environment.name}-cloudflare-minter-token-admins`,
-    {
-      secretId: minterToken.id,
-      role: 'roles/secretmanager.secretVersionAdder',
-      member: organizationAdminsGroup,
-    },
-    { provider: codefarmBase.provider },
-  );
-
-  // Codefarm's edge calls the environment's service with a service account key
-  new gcp.tags.TagBinding(
-    `codefarm-${environment.name}-service-account-keys-allowed`,
-    {
-      parent: pulumi.interpolate`//cloudresourcemanager.googleapis.com/projects/${project.number}`,
-      tagValue: serviceAccountKeysAllowed.id,
     },
     { provider },
   );
