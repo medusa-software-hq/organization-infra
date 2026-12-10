@@ -121,3 +121,42 @@ new gcp.container.NodePool(
   },
   { provider },
 );
+
+/** The label and taint of the nodes GKE Sandbox runs pods on; the default pool can't be one. */
+export const sandboxRuntime = 'gvisor';
+
+/**
+ * The nodes that run untrusted code, like coding agents' sandboxes, as pods of the `gvisor`
+ * runtime class, each in a kernel of its own; GKE taints them so nothing else runs there. None run
+ * while no such pod waits: the autoscaler starts one when one does, which takes a minute or two,
+ * and takes it away about ten minutes after the last such pod went. Spot, as the solutions' node
+ * is, and an e2-standard-2, whose 2 whole vCPUs and 8 GB fit a few sandboxes.
+ */
+new gcp.container.NodePool(
+  'platform-sandbox',
+  {
+    project: platformProject.projectId,
+    name: 'sandbox',
+    cluster: cluster.name,
+    location: clusterZone,
+    initialNodeCount: 0,
+    autoscaling: { minNodeCount: 0, maxNodeCount: 1 },
+    nodeConfig: {
+      machineType: 'e2-standard-2',
+      imageType: 'COS_CONTAINERD',
+      diskType: 'pd-balanced',
+      diskSizeGb: 50,
+      spot: true,
+      sandboxConfig: { sandboxType: sandboxRuntime },
+      serviceAccount: clusterNode.email,
+      oauthScopes: ['https://www.googleapis.com/auth/cloud-platform'],
+      tags: [clusterNodeTag],
+      workloadMetadataConfig: { mode: 'GKE_METADATA' },
+      shieldedInstanceConfig: { enableSecureBoot: true, enableIntegrityMonitoring: true },
+    },
+    management: { autoRepair: true, autoUpgrade: true },
+    // While no node runs, an upgrade has nothing to keep up
+    upgradeSettings: { maxSurge: 1, maxUnavailable: 0 },
+  },
+  { provider },
+);
