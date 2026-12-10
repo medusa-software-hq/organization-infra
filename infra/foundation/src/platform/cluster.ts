@@ -147,7 +147,7 @@ new gcp.container.NodePool(
       diskType: 'pd-balanced',
       diskSizeGb: 50,
       spot: true,
-      sandboxConfig: { sandboxType: sandboxRuntime },
+      sandboxConfig: { type: sandboxRuntime },
       serviceAccount: clusterNode.email,
       oauthScopes: ['https://www.googleapis.com/auth/cloud-platform'],
       tags: [clusterNodeTag],
