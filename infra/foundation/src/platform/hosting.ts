@@ -20,6 +20,12 @@ export interface HostedEnvironment {
   readonly subdomain?: string;
   /** The environment's project, whose `app-provisioner@` deploys into the namespace. */
   readonly projectId: pulumi.Input<string>;
+  /**
+   * Whether the environment runs untrusted code in sandboxes: pods of GKE Sandbox in a namespace
+   * of their own, `<namespace>-sandboxes`, which the service account [manager] of the
+   * environment's namespace starts and deletes.
+   */
+  readonly sandboxes?: { readonly manager: string };
 }
 
 /**
@@ -111,6 +117,15 @@ export function hostSolution(
   }
 }
 
+/** The ranges inside the network, and the metadata server's, which sandboxes may not reach. */
+const privateRanges = [
+  '10.0.0.0/8',
+  '172.16.0.0/12',
+  '192.168.0.0/16',
+  '100.64.0.0/10',
+  '169.254.0.0/16',
+];
+
 /**
  * Declares an environment's namespace, lets its provisioner deploy there and nowhere else, and
  * lets the solution's reader see it.
@@ -182,6 +197,10 @@ function hostEnvironment(
   );
 
   const provisioner = pulumi.interpolate`app-provisioner@${environment.projectId}.iam.gserviceaccount.com`;
+
+  if (environment.sandboxes !== undefined) {
+    hostSandboxes(resourceName, reader, environment.sandboxes.manager);
+  }
 
   new gcp.projects.IAMMember(
     `${resourceName}-app-provisioner-cluster-connector`,
@@ -304,6 +323,146 @@ function hostEnvironment(
         apiGroup: 'rbac.authorization.k8s.io',
       },
       subjects: readers,
+    },
+    opts,
+  );
+}
+
+/**
+ * Declares the namespace an environment's sandboxes run in: pods of GKE Sandbox, which the
+ * environment's [manager] service account starts and deletes, holding untrusted code. Nothing
+ * reaches them, and they reach only DNS, the environment's own namespace and the internet, not
+ * the network's other addresses or the metadata server.
+ */
+function hostSandboxes(
+  environmentNamespace: string,
+  reader: pulumi.Input<string>,
+  manager: string,
+) {
+  const resourceName = `${environmentNamespace}-sandboxes`;
+  const opts = { provider: kubernetesProvider };
+
+  const namespace = new k8s.core.v1.Namespace(
+    resourceName,
+    {
+      metadata: {
+        name: resourceName,
+        // Sandboxes run as root in their own kernel, but never privileged or on the host's network
+        labels: { 'pod-security.kubernetes.io/enforce': 'baseline' },
+      },
+    },
+    opts,
+  ).metadata.name;
+
+  // The sandbox node is shared by every environment's sandboxes; a pod past the quota waits
+  new k8s.core.v1.ResourceQuota(
+    resourceName,
+    {
+      metadata: { name: 'sandboxes', namespace },
+      spec: {
+        hard: {
+          'requests.cpu': '750m',
+          'requests.memory': '3Gi',
+          'limits.memory': '9Gi',
+          pods: '3',
+        },
+      },
+    },
+    opts,
+  );
+
+  new k8s.core.v1.LimitRange(
+    resourceName,
+    {
+      metadata: { name: 'defaults', namespace },
+      spec: {
+        limits: [
+          {
+            type: 'Container',
+            defaultRequest: { cpu: '250m', memory: '1Gi' },
+            default: { memory: '3Gi' },
+          },
+        ],
+      },
+    },
+    opts,
+  );
+
+  new k8s.networking.v1.NetworkPolicy(
+    resourceName,
+    {
+      metadata: { name: 'isolated', namespace },
+      spec: {
+        podSelector: {},
+        policyTypes: ['Ingress', 'Egress'],
+        ingress: [],
+        egress: [
+          {
+            to: [
+              {
+                namespaceSelector: {
+                  matchLabels: { 'kubernetes.io/metadata.name': 'kube-system' },
+                },
+                podSelector: { matchLabels: { 'k8s-app': 'kube-dns' } },
+              },
+            ],
+            ports: [
+              { protocol: 'UDP', port: 53 },
+              { protocol: 'TCP', port: 53 },
+            ],
+          },
+          {
+            to: [
+              {
+                namespaceSelector: {
+                  matchLabels: { 'kubernetes.io/metadata.name': environmentNamespace },
+                },
+              },
+            ],
+          },
+          { to: [{ ipBlock: { cidr: '0.0.0.0/0', except: privateRanges } }] },
+        ],
+      },
+    },
+    opts,
+  );
+
+  const sandboxManager = new k8s.rbac.v1.Role(
+    `${resourceName}-manager`,
+    {
+      metadata: { name: 'sandbox-manager', namespace },
+      rules: [
+        {
+          apiGroups: [''],
+          resources: ['pods'],
+          verbs: ['create', 'get', 'list', 'watch', 'delete'],
+        },
+        { apiGroups: [''], resources: ['pods/log'], verbs: ['get'] },
+      ],
+    },
+    opts,
+  );
+
+  new k8s.rbac.v1.RoleBinding(
+    `${resourceName}-manager`,
+    {
+      metadata: { name: 'sandbox-manager', namespace },
+      roleRef: {
+        kind: 'Role',
+        name: sandboxManager.metadata.name,
+        apiGroup: 'rbac.authorization.k8s.io',
+      },
+      subjects: [{ kind: 'ServiceAccount', name: manager, namespace: environmentNamespace }],
+    },
+    opts,
+  );
+
+  new k8s.rbac.v1.RoleBinding(
+    `${resourceName}-reader-view`,
+    {
+      metadata: { name: 'reader-view', namespace },
+      roleRef: { kind: 'ClusterRole', name: 'view', apiGroup: 'rbac.authorization.k8s.io' },
+      subjects: [{ kind: 'User', name: reader, apiGroup: 'rbac.authorization.k8s.io' }],
     },
     opts,
   );
