@@ -398,6 +398,7 @@ function hostSandboxes(
         ingress: [],
         egress: [
           {
+            // The cluster's DNS, and NodeLocal DNSCache, which answers it on each node
             to: [
               {
                 namespaceSelector: {
@@ -405,6 +406,13 @@ function hostSandboxes(
                 },
                 podSelector: { matchLabels: { 'k8s-app': 'kube-dns' } },
               },
+              {
+                namespaceSelector: {
+                  matchLabels: { 'kubernetes.io/metadata.name': 'kube-system' },
+                },
+                podSelector: { matchLabels: { 'k8s-app': 'node-local-dns' } },
+              },
+              { ipBlock: { cidr: '169.254.20.10/32' } },
             ],
             ports: [
               { protocol: 'UDP', port: 53 },
