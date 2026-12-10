@@ -122,12 +122,9 @@ new gcp.container.NodePool(
   { provider },
 );
 
-/** The label and taint of the nodes GKE Sandbox runs pods on; the default pool can't be one. */
-export const sandboxRuntime = 'gvisor';
-
 /**
  * The nodes that run untrusted code, like coding agents' sandboxes, as pods of the `gvisor`
- * runtime class, each in a kernel of its own; GKE taints them so nothing else runs there. None run
+ * runtime class (the default pool can't be one), each in a kernel of its own; GKE taints them so nothing else runs there. None run
  * while no such pod waits: the autoscaler starts one when one does, which takes a minute or two,
  * and takes it away about ten minutes after the last such pod went. Spot, as the solutions' node
  * is, and an e2-standard-2, whose 2 whole vCPUs and 8 GB fit a few sandboxes.
@@ -147,7 +144,7 @@ new gcp.container.NodePool(
       diskType: 'pd-balanced',
       diskSizeGb: 50,
       spot: true,
-      sandboxConfig: { type: sandboxRuntime },
+      sandboxConfig: { type: 'GVISOR' },
       serviceAccount: clusterNode.email,
       oauthScopes: ['https://www.googleapis.com/auth/cloud-platform'],
       tags: [clusterNodeTag],
