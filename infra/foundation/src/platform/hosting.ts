@@ -21,10 +21,11 @@ export interface HostedEnvironment {
   /** The environment's project, whose deployer deploys into the namespace. */
   readonly projectId: pulumi.Input<string>;
   /**
-   * The ID of the service account in the environment's project that deploys into the namespace;
-   * `app-provisioner` unless given.
+   * The service account that deploys into the namespace, declared in this stack, as the cluster's
+   * IAM needs it to exist first; unless given, the environment's `app-provisioner@`, which the
+   * solution's own stacks declare.
    */
-  readonly deployer?: string;
+  readonly deployer?: gcp.serviceaccount.Account;
   /**
    * Whether the environment runs untrusted code in sandboxes: pods of GKE Sandbox in a namespace
    * of their own, `<namespace>-sandboxes`, which the service account [manager] of the
@@ -201,7 +202,9 @@ function hostEnvironment(
     opts,
   );
 
-  const provisioner = pulumi.interpolate`${environment.deployer ?? 'app-provisioner'}@${environment.projectId}.iam.gserviceaccount.com`;
+  const provisioner =
+    environment.deployer?.email ??
+    pulumi.interpolate`app-provisioner@${environment.projectId}.iam.gserviceaccount.com`;
 
   if (environment.sandboxes !== undefined) {
     hostSandboxes(resourceName, reader, environment.sandboxes.manager);
