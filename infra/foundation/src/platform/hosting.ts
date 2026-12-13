@@ -18,8 +18,13 @@ export interface HostedEnvironment {
    * `app.staging.codefarm.internal.medusa.software`; none serves it at the solution's own domain.
    */
   readonly subdomain?: string;
-  /** The environment's project, whose `app-provisioner@` deploys into the namespace. */
+  /** The environment's project, whose deployer deploys into the namespace. */
   readonly projectId: pulumi.Input<string>;
+  /**
+   * The ID of the service account in the environment's project that deploys into the namespace;
+   * `app-provisioner` unless given.
+   */
+  readonly deployer?: string;
   /**
    * Whether the environment runs untrusted code in sandboxes: pods of GKE Sandbox in a namespace
    * of their own, `<namespace>-sandboxes`, which the service account [manager] of the
@@ -196,7 +201,7 @@ function hostEnvironment(
     opts,
   );
 
-  const provisioner = pulumi.interpolate`app-provisioner@${environment.projectId}.iam.gserviceaccount.com`;
+  const provisioner = pulumi.interpolate`${environment.deployer ?? 'app-provisioner'}@${environment.projectId}.iam.gserviceaccount.com`;
 
   if (environment.sandboxes !== undefined) {
     hostSandboxes(resourceName, reader, environment.sandboxes.manager);

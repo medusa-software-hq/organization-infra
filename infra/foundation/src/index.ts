@@ -18,6 +18,14 @@ import {
   codefarmStagingProject,
 } from './solutions/codefarm/environments.ts';
 import './solutions/codefarm/hosting.ts';
+import {
+  codefarmGen2BaseProject,
+  codefarmGen2BaseProvisioner,
+  codefarmGen2BaseStateBucket,
+  codefarmGen2Reader,
+} from './solutions/codefarmGen2/base.ts';
+import { codefarmGen2ProductionProject } from './solutions/codefarmGen2/environments.ts';
+import './solutions/codefarmGen2/hosting.ts';
 
 export const organizationId = organization.orgId;
 
@@ -44,4 +52,16 @@ export const codefarm = {
     reader: codefarmReader.email,
   },
   baseStateBucketUrl: codefarmBaseStateBucket.url,
+};
+
+export const codefarmGen2 = {
+  projectIds: {
+    production: codefarmGen2ProductionProject.projectId,
+    base: codefarmGen2BaseProject.projectId,
+  },
+  serviceAccounts: {
+    baseProvisioner: codefarmGen2BaseProvisioner.email,
+    reader: codefarmGen2Reader.email,
+  },
+  baseStateBucketUrl: codefarmGen2BaseStateBucket.url,
 };
