@@ -18,8 +18,18 @@ export interface HostedEnvironment {
    * `app.staging.codefarm.internal.medusa.software`; none serves it at the solution's own domain.
    */
   readonly subdomain?: string;
-  /** The environment's project, whose `app-provisioner@` deploys into the namespace. */
+  /**
+   * Whether the environment's domain itself is served too, like
+   * `codefarm-gen2.internal.medusa.software`, besides the hostnames under it.
+   */
+  readonly servesDomain?: boolean;
+  /** The environment's project, whose deployer deploys into the namespace. */
   readonly projectId: pulumi.Input<string>;
+  /**
+   * The ID of the service account in the environment's project that deploys into the namespace;
+   * `app-provisioner` unless given.
+   */
+  readonly deployer?: string;
   /**
    * Whether the environment runs untrusted code in sandboxes: pods of GKE Sandbox in a namespace
    * of their own, `<namespace>-sandboxes`, which the service account [manager] of the
@@ -84,8 +94,28 @@ export function hostSolution(
       { provider },
     );
 
+    // The authorization's record is under the domain, which hides the zone's wildcard there too
+    if (environment.servesDomain === true) {
+      new gcp.dns.RecordSet(
+        `${solutionId}-${environment.name}-domain`,
+        {
+          project: platformProject.projectId,
+          managedZone: internalZone.name,
+          name: `${domain}.`,
+          type: 'A',
+          ttl: 300,
+          rrdatas: [gatewayAddress.address],
+        },
+        { provider },
+      );
+    }
+
     return { environment, domain, authorization };
   });
+
+  /** The hostnames an environment is served at, which the certificate covers. */
+  const hostnames = ({ environment, domain }: (typeof domains)[number]) =>
+    environment.servesDomain === true ? [domain, `*.${domain}`] : [`*.${domain}`];
 
   const certificate = new gcp.certificatemanager.Certificate(
     solutionId,
@@ -93,25 +123,35 @@ export function hostSolution(
       project: platformProject.projectId,
       name: solutionId,
       managed: {
-        domains: domains.map(({ domain }) => `*.${domain}`),
+        domains: domains.flatMap(hostnames),
         dnsAuthorizations: domains.map(({ authorization }) => authorization.id),
       },
     },
     { provider },
   );
 
-  for (const { environment, domain } of domains) {
-    new gcp.certificatemanager.CertificateMapEntry(
-      `${solutionId}-${environment.name}`,
-      {
-        project: platformProject.projectId,
-        name: `${solutionId}-${environment.name}`,
-        map: certificateMap.name,
-        hostname: `*.${domain}`,
-        certificates: [certificate.id],
-      },
-      { provider },
-    );
+  for (const entry of domains) {
+    const { environment, domain } = entry;
+
+    for (const hostname of hostnames(entry)) {
+      // The wildcard's entry keeps the name it always had, so existing entries stay as they are
+      const entryName =
+        hostname === domain
+          ? `${solutionId}-${environment.name}-domain`
+          : `${solutionId}-${environment.name}`;
+
+      new gcp.certificatemanager.CertificateMapEntry(
+        entryName,
+        {
+          project: platformProject.projectId,
+          name: entryName,
+          map: certificateMap.name,
+          hostname,
+          certificates: [certificate.id],
+        },
+        { provider },
+      );
+    }
 
     hostEnvironment(solutionId, reader, environment);
   }
@@ -196,7 +236,7 @@ function hostEnvironment(
     opts,
   );
 
-  const provisioner = pulumi.interpolate`app-provisioner@${environment.projectId}.iam.gserviceaccount.com`;
+  const provisioner = pulumi.interpolate`${environment.deployer ?? 'app-provisioner'}@${environment.projectId}.iam.gserviceaccount.com`;
 
   if (environment.sandboxes !== undefined) {
     hostSandboxes(resourceName, reader, environment.sandboxes.manager);
