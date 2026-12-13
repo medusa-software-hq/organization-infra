@@ -18,11 +18,6 @@ export interface HostedEnvironment {
    * `app.staging.codefarm.internal.medusa.software`; none serves it at the solution's own domain.
    */
   readonly subdomain?: string;
-  /**
-   * Whether the environment's domain itself is served too, like
-   * `codefarm-gen2.internal.medusa.software`, besides the hostnames under it.
-   */
-  readonly servesDomain?: boolean;
   /** The environment's project, whose deployer deploys into the namespace. */
   readonly projectId: pulumi.Input<string>;
   /**
@@ -94,28 +89,8 @@ export function hostSolution(
       { provider },
     );
 
-    // The authorization's record is under the domain, which hides the zone's wildcard there too
-    if (environment.servesDomain === true) {
-      new gcp.dns.RecordSet(
-        `${solutionId}-${environment.name}-domain`,
-        {
-          project: platformProject.projectId,
-          managedZone: internalZone.name,
-          name: `${domain}.`,
-          type: 'A',
-          ttl: 300,
-          rrdatas: [gatewayAddress.address],
-        },
-        { provider },
-      );
-    }
-
     return { environment, domain, authorization };
   });
-
-  /** The hostnames an environment is served at, which the certificate covers. */
-  const hostnames = ({ environment, domain }: (typeof domains)[number]) =>
-    environment.servesDomain === true ? [domain, `*.${domain}`] : [`*.${domain}`];
 
   const certificate = new gcp.certificatemanager.Certificate(
     solutionId,
@@ -123,35 +98,25 @@ export function hostSolution(
       project: platformProject.projectId,
       name: solutionId,
       managed: {
-        domains: domains.flatMap(hostnames),
+        domains: domains.map(({ domain }) => `*.${domain}`),
         dnsAuthorizations: domains.map(({ authorization }) => authorization.id),
       },
     },
     { provider },
   );
 
-  for (const entry of domains) {
-    const { environment, domain } = entry;
-
-    for (const hostname of hostnames(entry)) {
-      // The wildcard's entry keeps the name it always had, so existing entries stay as they are
-      const entryName =
-        hostname === domain
-          ? `${solutionId}-${environment.name}-domain`
-          : `${solutionId}-${environment.name}`;
-
-      new gcp.certificatemanager.CertificateMapEntry(
-        entryName,
-        {
-          project: platformProject.projectId,
-          name: entryName,
-          map: certificateMap.name,
-          hostname,
-          certificates: [certificate.id],
-        },
-        { provider },
-      );
-    }
+  for (const { environment, domain } of domains) {
+    new gcp.certificatemanager.CertificateMapEntry(
+      `${solutionId}-${environment.name}`,
+      {
+        project: platformProject.projectId,
+        name: `${solutionId}-${environment.name}`,
+        map: certificateMap.name,
+        hostname: `*.${domain}`,
+        certificates: [certificate.id],
+      },
+      { provider },
+    );
 
     hostEnvironment(solutionId, reader, environment);
   }
