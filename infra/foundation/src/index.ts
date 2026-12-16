@@ -26,6 +26,14 @@ import {
 } from './solutions/codefarmGen2/base.ts';
 import { codefarmGen2ProductionProject } from './solutions/codefarmGen2/environments.ts';
 import './solutions/codefarmGen2/hosting.ts';
+import {
+  commandDeckBaseProject,
+  commandDeckBaseProvisioner,
+  commandDeckBaseStateBucket,
+  commandDeckReader,
+} from './solutions/commandDeck/base.ts';
+import { commandDeckProductionProject } from './solutions/commandDeck/environments.ts';
+import './solutions/commandDeck/hosting.ts';
 
 export const organizationId = organization.orgId;
 
@@ -64,4 +72,16 @@ export const codefarmGen2 = {
     reader: codefarmGen2Reader.email,
   },
   baseStateBucketUrl: codefarmGen2BaseStateBucket.url,
+};
+
+export const commandDeck = {
+  projectIds: {
+    production: commandDeckProductionProject.projectId,
+    base: commandDeckBaseProject.projectId,
+  },
+  serviceAccounts: {
+    baseProvisioner: commandDeckBaseProvisioner.email,
+    reader: commandDeckReader.email,
+  },
+  baseStateBucketUrl: commandDeckBaseStateBucket.url,
 };
