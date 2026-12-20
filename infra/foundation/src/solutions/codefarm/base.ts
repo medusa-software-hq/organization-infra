@@ -10,9 +10,11 @@ import {
   solutionBaselineServices,
   solutionFolder,
   solutionProject,
+  solutionProtection,
 } from '../convention.ts';
 
-export const codefarm: Solution = { id: 'codefarm', name: 'Codefarm' };
+/** Codefarm's first generation, which gen2 replaces; being torn down. */
+export const codefarm: Solution = { id: 'codefarm', name: 'Codefarm', retiring: true };
 
 /** The repository of Codefarm's infrastructure: its base and app stacks. */
 export const codefarmInfraRepository: GithubRepository = {
@@ -137,7 +139,7 @@ export const codefarmBaseStateBucket = pulumiStateBucket(
   codefarmBaseProject.projectId,
   pulumi.interpolate`codefarm-base-state-${codefarmBaseStateBucketSuffix.hex}`,
   primaryLocation,
-  { provider, dependsOn: baseServices },
+  { provider, dependsOn: baseServices, ...solutionProtection(codefarm) },
 );
 
 new gcp.storage.BucketIAMMember(

@@ -11,6 +11,16 @@ export interface Solution {
   /** The prefix of the solution's resource IDs. */
   readonly id: string;
   readonly name: string;
+  /**
+   * Whether the solution is being torn down: its folder, projects and state bucket are no longer
+   * protected, and its projects may be deleted, so that removing its code deletes them.
+   */
+  readonly retiring?: boolean;
+}
+
+/** How a solution's lasting resources are protected, unless it's being torn down. */
+export function solutionProtection(solution: Solution): { protect: boolean } {
+  return { protect: !solution.retiring };
 }
 
 /** An environment of a solution, like staging; its code abbreviates it in project IDs. */
@@ -31,7 +41,7 @@ export function solutionFolder(solution: Solution): gcp.organizations.Folder {
       displayName: solution.name,
       parent: solutionsFolder.name,
     },
-    { protect: true },
+    solutionProtection(solution),
   );
 }
 
@@ -59,9 +69,9 @@ export function solutionProject(
       name: `${solution.name} - ${name}`,
       folderId: folder.folderId,
       billingAccount: billingAccountId,
-      deletionPolicy: 'PREVENT',
+      deletionPolicy: solution.retiring ? 'DELETE' : 'PREVENT',
     },
-    { protect: true },
+    solutionProtection(solution),
   );
 
   const provider = new gcp.Provider(resourceName, {
