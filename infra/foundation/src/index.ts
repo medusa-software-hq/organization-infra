@@ -7,6 +7,13 @@ import {
   platformProject,
   sharedGateway,
 } from './platform/index.ts';
+import './solutions/aiAccess/hosting.ts';
+import {
+  aiAccessProject,
+  aiAccessProvisioner,
+  aiAccessReader,
+  aiAccessStateBucket,
+} from './solutions/aiAccess/project.ts';
 import './solutions/codefarm/folder.ts';
 import {
   codefarmGen2BaseProject,
@@ -61,4 +68,13 @@ export const commandDeck = {
     reader: commandDeckReader.email,
   },
   baseStateBucketUrl: commandDeckBaseStateBucket.url,
+};
+
+export const aiAccess = {
+  projectId: aiAccessProject.projectId,
+  serviceAccounts: {
+    provisioner: aiAccessProvisioner.email,
+    reader: aiAccessReader.email,
+  },
+  stateBucketUrl: aiAccessStateBucket.url,
 };
