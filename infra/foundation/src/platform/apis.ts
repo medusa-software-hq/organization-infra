@@ -26,9 +26,3 @@ export const certificateManagerApi = platformService('certificatemanager.googlea
 
 /** For signing people in before a request reaches the cluster. */
 export const iapApi = platformService('iap.googleapis.com');
-
-/** For impersonating the AI assistants' service accounts. */
-export const iamCredentialsApi = platformService('iamcredentials.googleapis.com');
-
-/** For the AI assistants, which look the organization's resources up in it. */
-export const cloudAssetApi = platformService('cloudasset.googleapis.com');

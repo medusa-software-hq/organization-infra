@@ -1,6 +1,5 @@
 import { organization } from './organization.ts';
 import {
-  claudeAssistant,
   cluster,
   clusterNode,
   gatewayAddress,
@@ -33,7 +32,6 @@ export const platformProjectId = platformProject.projectId;
 export const platform = {
   cluster: { name: cluster.name, location: cluster.location },
   clusterNodeServiceAccount: clusterNode.email,
-  aiAssistantServiceAccounts: { claude: claudeAssistant.email },
   gatewayAddress: gatewayAddress.address,
   /** What solutions' HTTPRoutes name as their parent. */
   sharedGateway,

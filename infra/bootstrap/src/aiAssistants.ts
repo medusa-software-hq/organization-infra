@@ -1,6 +1,8 @@
 import * as gcp from '@pulumi/gcp';
+import * as pulumi from '@pulumi/pulumi';
 import { roleSlug } from './access.ts';
 import { organization } from './organization.ts';
+import { cloudAssetApi, iamApi, rootProject } from './rootProject.ts';
 
 /**
  * What an AI assistant may do: see the whole organization, its structure, IAM, resources'
@@ -24,21 +26,24 @@ const aiAssistantRoles = [
   'roles/container.viewer',
   'roles/storage.bucketViewer',
   'roles/bigquery.metadataViewer',
+  // Counting requests against the project they're about, where the API is on, rather than the root
+  'roles/serviceusage.serviceUsageConsumer',
 ];
 
-/**
- * The AI assistants' service accounts, each its own, so that one can be cut off without the
- * others. The foundation declares them in the Platform project, and must be applied first, as
- * roles can only be granted to accounts that exist.
- */
-const aiAssistants = [
-  {
-    name: 'claude',
-    member: 'serviceAccount:ai-assistant-claude@ms-platform-218efaf6.iam.gserviceaccount.com',
-  },
-];
+/** Declares an AI assistant's own service account, so that one can be cut off without the others. */
+function aiAssistant(name: string, displayName: string): gcp.serviceaccount.Account {
+  const account = new gcp.serviceaccount.Account(
+    `ai-assistant-${name}`,
+    {
+      project: rootProject.projectId,
+      accountId: `ai-assistant-${name}`,
+      displayName: `AI Assistant: ${displayName}`,
+    },
+    { dependsOn: [iamApi, cloudAssetApi] },
+  );
 
-for (const { name, member } of aiAssistants) {
+  const member = pulumi.interpolate`serviceAccount:${account.email}`;
+
   for (const role of aiAssistantRoles) {
     new gcp.organizations.IAMMember(`ai-assistant-${name}-${roleSlug(role)}`, {
       orgId: organization.orgId,
@@ -46,4 +51,9 @@ for (const { name, member } of aiAssistants) {
       member,
     });
   }
+
+  return account;
 }
+
+/** What Claude acts as in Google Cloud. */
+export const claudeAssistant = aiAssistant('claude', 'Claude');
