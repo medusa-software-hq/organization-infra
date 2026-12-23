@@ -71,3 +71,10 @@ export const cloudBillingApi = new gcp.projects.Service('cloud-billing-api', {
   service: 'cloudbilling.googleapis.com',
   disableOnDestroy: false,
 });
+
+/** The Cloud Asset API in the root project, for AI assistants looking up resources. */
+export const cloudAssetApi = new gcp.projects.Service('cloud-asset-api', {
+  project: rootProject.projectId,
+  service: 'cloudasset.googleapis.com',
+  disableOnDestroy: false,
+});

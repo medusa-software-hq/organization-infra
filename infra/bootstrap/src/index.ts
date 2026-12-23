@@ -1,4 +1,5 @@
 import * as pulumi from '@pulumi/pulumi';
+import { claudeAssistant } from './aiAssistants.ts';
 import { bootstrapStateBucket } from './bootstrap.ts';
 import { foundationProvisioner, foundationReader, foundationStateBucket } from './foundation.ts';
 import { rootGithubPool } from './github.ts';
@@ -17,3 +18,5 @@ export const githubActionsProviderName = rootGithubPool.providerName;
 export const foundationReaderEmail = foundationReader.email;
 
 export const foundationProvisionerEmail = foundationProvisioner.email;
+
+export const claudeAssistantEmail = claudeAssistant.email;
