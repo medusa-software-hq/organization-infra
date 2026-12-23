@@ -43,13 +43,23 @@ new gcp.dns.RecordSet(
   { provider },
 );
 
-// Anyone in the organization gets past IAP; solutions decide the rest
-new gcp.projects.IAMMember(
-  'organization-members-platform-iap',
-  {
-    project: platformProject.projectId,
-    role: 'roles/iap.httpsResourceAccessor',
-    member: `domain:${organizationDomain}`,
-  },
-  { provider, dependsOn: [iapApi] },
-);
+/** Everyone in the organization. */
+export const organizationMembers = `domain:${organizationDomain}`;
+
+/**
+ * Lets a member get past IAP at the hosts the condition matches, like
+ * `request.host == "<host>"`; the solution decides the rest. Whoever isn't let past at a host,
+ * IAP turns away.
+ */
+export function allowPastIap(name: string, member: string, title: string, condition: string) {
+  new gcp.projects.IAMMember(
+    `${name}-iap`,
+    {
+      project: platformProject.projectId,
+      role: 'roles/iap.httpsResourceAccessor',
+      member,
+      condition: { title, expression: condition },
+    },
+    { provider, dependsOn: [iapApi] },
+  );
+}
