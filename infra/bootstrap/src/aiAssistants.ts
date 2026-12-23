@@ -2,7 +2,7 @@ import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
 import { roleSlug } from './access.ts';
 import { organization } from './organization.ts';
-import { cloudAssetApi, iamApi, rootProject } from './rootProject.ts';
+import { cloudAssetApi, iamApi, iamCredentialsApi, rootProject } from './rootProject.ts';
 
 /**
  * What an AI assistant may do: see the whole organization, its structure, IAM, resources'
@@ -55,5 +55,56 @@ function aiAssistant(name: string, displayName: string): gcp.serviceaccount.Acco
   return account;
 }
 
+/**
+ * The Workload Identity pool of the shared cluster, in the Platform project, and the namespace in
+ * it where the brokers run. Whoever may run pods there may act as the brokers, so only AI Access'
+ * own deployer should. Fixed names, as the foundation, which declares them, comes after this stack.
+ */
+const brokersCluster = {
+  workloadPool: 'ms-platform-218efaf6.svc.id.goog',
+  namespace: 'ai-access',
+};
+
+/**
+ * Declares the service account of an AI assistant's broker, which exchanges the assistant's API
+ * key for short-lived access tokens of the assistant's own account, and of no other. The broker
+ * runs as the Kubernetes service account `broker-<name>`, declared by the `ai-access` repository.
+ */
+function aiBroker(
+  name: string,
+  displayName: string,
+  assistant: gcp.serviceaccount.Account,
+): gcp.serviceaccount.Account {
+  const broker = new gcp.serviceaccount.Account(
+    `ai-broker-${name}`,
+    {
+      project: rootProject.projectId,
+      accountId: `ai-broker-${name}`,
+      displayName: `AI Broker: ${displayName}`,
+    },
+    { dependsOn: [iamApi, iamCredentialsApi] },
+  );
+
+  // Despite its name, it isn't only for workload identity: it lets the broker issue the
+  // assistant's tokens, but not sign as it, which `roles/iam.serviceAccountTokenCreator` would
+  new gcp.serviceaccount.IAMMember(`ai-broker-${name}-assistant-tokens`, {
+    serviceAccountId: assistant.name,
+    role: 'roles/iam.workloadIdentityUser',
+    member: pulumi.interpolate`serviceAccount:${broker.email}`,
+  });
+
+  // Lets the broker's pods act as it
+  new gcp.serviceaccount.IAMMember(`ai-broker-${name}-pods`, {
+    serviceAccountId: broker.name,
+    role: 'roles/iam.workloadIdentityUser',
+    member: `serviceAccount:${brokersCluster.workloadPool}[${brokersCluster.namespace}/broker-${name}]`,
+  });
+
+  return broker;
+}
+
 /** What Claude acts as in Google Cloud. */
 export const claudeAssistant = aiAssistant('claude', 'Claude');
+
+/** What Claude's broker acts as. */
+export const claudeBroker = aiBroker('claude', 'Claude', claudeAssistant);
