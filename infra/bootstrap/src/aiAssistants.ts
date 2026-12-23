@@ -1,6 +1,7 @@
 import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
 import { roleSlug } from './access.ts';
+import { foundationProvisioner } from './foundation.ts';
 import { organization } from './organization.ts';
 import { cloudAssetApi, iamApi, iamCredentialsApi, rootProject } from './rootProject.ts';
 
@@ -56,19 +57,9 @@ function aiAssistant(name: string, displayName: string): gcp.serviceaccount.Acco
 }
 
 /**
- * The Workload Identity pool of the shared cluster, in the Platform project, and the namespace in
- * it where the brokers run. Whoever may run pods there may act as the brokers, so only AI Access'
- * own deployer should. Fixed names, as the foundation, which declares them, comes after this stack.
- */
-const brokersCluster = {
-  workloadPool: 'ms-platform-218efaf6.svc.id.goog',
-  namespace: 'ai-access',
-};
-
-/**
  * Declares the service account of an AI assistant's broker, which exchanges the assistant's API
- * key for short-lived access tokens of the assistant's own account, and of no other. The broker
- * runs as the Kubernetes service account `broker-<name>`, declared by the `ai-access` repository.
+ * key for short-lived access tokens of the assistant's own account, and of no other. Which pods act
+ * as it is up to the foundation, which declares the cluster they run in.
  */
 function aiBroker(
   name: string,
@@ -93,11 +84,11 @@ function aiBroker(
     member: pulumi.interpolate`serviceAccount:${broker.email}`,
   });
 
-  // Lets the broker's pods act as it
-  new gcp.serviceaccount.IAMMember(`ai-broker-${name}-pods`, {
+  // Lets the foundation decide who may act as the broker, by the account's own IAM policy
+  new gcp.serviceaccount.IAMMember(`ai-broker-${name}-foundation-provisioner-admin`, {
     serviceAccountId: broker.name,
-    role: 'roles/iam.workloadIdentityUser',
-    member: `serviceAccount:${brokersCluster.workloadPool}[${brokersCluster.namespace}/broker-${name}]`,
+    role: 'roles/iam.serviceAccountAdmin',
+    member: pulumi.interpolate`serviceAccount:${foundationProvisioner.email}`,
   });
 
   return broker;

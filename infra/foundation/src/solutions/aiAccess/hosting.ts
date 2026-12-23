@@ -1,13 +1,15 @@
 import { hostSolutionAtHosts } from '../../platform/hosting.ts';
 import { aiAccess, aiAccessProject, aiAccessProvisioner, aiAccessReader } from './project.ts';
 
+/** The namespace AI Access runs in; only its provisioner deploys there. */
+export const aiAccessNamespace = 'ai-access';
+
 hostSolutionAtHosts(
   aiAccess.id,
   aiAccessReader.email,
   {
     name: 'production',
-    // The bootstrap stack trusts the brokers' pods by this name
-    namespace: 'ai-access',
+    namespace: aiAccessNamespace,
     projectId: aiAccessProject.projectId,
     deployer: aiAccessProvisioner,
   },
