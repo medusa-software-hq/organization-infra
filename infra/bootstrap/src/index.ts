@@ -4,6 +4,7 @@ import { foundationProvisioner, foundationReader, foundationStateBucket } from '
 import { rootGithubPool } from './github.ts';
 import { rootProject } from './rootProject.ts';
 import './access.ts';
+import './aiAssistants.ts';
 import './organizationPolicies.ts';
 
 export const rootProjectId = rootProject.projectId;

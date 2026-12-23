@@ -30,7 +30,7 @@ const manualAdministrationRoles = [
 const stateBucketsCondition = pulumi.interpolate`${bucketCondition(bootstrapStateBucketName)} || ${bucketCondition(foundationStateBucketName)}`;
 
 /** The name part of a role, such as `iam-security-admin` for `roles/iam.securityAdmin`. */
-function roleSlug(role: string): string {
+export function roleSlug(role: string): string {
   return role
     .replace(/^roles\//, '')
     .replaceAll('.', '-')
