@@ -1,5 +1,6 @@
 import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
+import { rootProjectNumber } from './rootProject.ts';
 
 /** The GitHub organization whose repositories the pool trusts. */
 const githubOrganization = {
@@ -12,9 +13,6 @@ export interface GithubRepository {
   readonly name: string;
   readonly id: string;
 }
-
-/** The number of the root project, where the pool lives. */
-const rootProjectNumber = '626887270411';
 
 const poolId = 'github';
 
