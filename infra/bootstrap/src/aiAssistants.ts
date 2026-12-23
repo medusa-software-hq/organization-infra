@@ -1,8 +1,9 @@
 import * as gcp from '@pulumi/gcp';
 import * as pulumi from '@pulumi/pulumi';
 import { roleSlug } from './access.ts';
+import { foundationProvisioner } from './foundation.ts';
 import { organization } from './organization.ts';
-import { cloudAssetApi, iamApi, rootProject } from './rootProject.ts';
+import { cloudAssetApi, iamApi, iamCredentialsApi, rootProject } from './rootProject.ts';
 
 /**
  * What an AI assistant may do: see the whole organization, its structure, IAM, resources'
@@ -55,5 +56,46 @@ function aiAssistant(name: string, displayName: string): gcp.serviceaccount.Acco
   return account;
 }
 
+/**
+ * Declares the service account of an AI assistant's broker, which exchanges the assistant's API
+ * key for short-lived access tokens of the assistant's own account, and of no other. Which pods act
+ * as it is up to the foundation, which declares the cluster they run in.
+ */
+function aiBroker(
+  name: string,
+  displayName: string,
+  assistant: gcp.serviceaccount.Account,
+): gcp.serviceaccount.Account {
+  const broker = new gcp.serviceaccount.Account(
+    `ai-broker-${name}`,
+    {
+      project: rootProject.projectId,
+      accountId: `ai-broker-${name}`,
+      displayName: `AI Broker: ${displayName}`,
+    },
+    { dependsOn: [iamApi, iamCredentialsApi] },
+  );
+
+  // Despite its name, it isn't only for workload identity: it lets the broker issue the
+  // assistant's tokens, but not sign as it, which `roles/iam.serviceAccountTokenCreator` would
+  new gcp.serviceaccount.IAMMember(`ai-broker-${name}-assistant-tokens`, {
+    serviceAccountId: assistant.name,
+    role: 'roles/iam.workloadIdentityUser',
+    member: pulumi.interpolate`serviceAccount:${broker.email}`,
+  });
+
+  // Lets the foundation decide who may act as the broker, by the account's own IAM policy
+  new gcp.serviceaccount.IAMMember(`ai-broker-${name}-foundation-provisioner-admin`, {
+    serviceAccountId: broker.name,
+    role: 'roles/iam.serviceAccountAdmin',
+    member: pulumi.interpolate`serviceAccount:${foundationProvisioner.email}`,
+  });
+
+  return broker;
+}
+
 /** What Claude acts as in Google Cloud. */
 export const claudeAssistant = aiAssistant('claude', 'Claude');
+
+/** What Claude's broker acts as. */
+export const claudeBroker = aiBroker('claude', 'Claude', claudeAssistant);

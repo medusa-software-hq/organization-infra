@@ -11,8 +11,10 @@ const loadBalancerRanges = ['35.191.0.0/16', '130.211.0.0/22'];
 
 /** One of a solution's environments, as hosted in the shared cluster. */
 export interface HostedEnvironment {
-  /** The environment's name, like `staging`; its namespace is `<solution>-<name>`. */
+  /** The environment's name, like `staging`. */
   readonly name: string;
+  /** The environment's namespace; unless given, `<solution>-<name>`. */
+  readonly namespace?: string;
   /**
    * The environment's label under the solution's domain, like `staging` in
    * `app.staging.codefarm.internal.medusa.software`; none serves it at the solution's own domain.
@@ -53,18 +55,59 @@ export function hostSolution(
         ? solutionDomain
         : `${environment.subdomain}.${solutionDomain}`;
 
+    return { name: `${solutionId}-${environment.name}`, domain, hostname: `*.${domain}` };
+  });
+
+  serveDomains(solutionId, domains);
+
+  for (const environment of environments) {
+    hostEnvironment(solutionId, reader, environment);
+  }
+}
+
+/**
+ * Hosts a solution's only environment in the shared cluster, like [hostSolution], but served at
+ * the given hosts right under the internal domain, like `<host>.internal.medusa.software`.
+ */
+export function hostSolutionAtHosts(
+  solutionId: string,
+  reader: pulumi.Input<string>,
+  environment: Omit<HostedEnvironment, 'subdomain'>,
+  hosts: readonly string[],
+) {
+  serveDomains(
+    solutionId,
+    hosts.map((host) => {
+      const domain = `${host}.${internalDomain}`;
+
+      return { name: `${solutionId}-${host}`, domain, hostname: domain };
+    }),
+  );
+
+  hostEnvironment(solutionId, reader, environment);
+}
+
+/** A domain the shared Gateway serves for a solution. */
+interface ServedDomain {
+  /** The name of its resources. */
+  readonly name: string;
+  /** The domain the certificate is authorized for. */
+  readonly domain: string;
+  /** What's served: the domain itself, or every hostname right under it, as a wildcard. */
+  readonly hostname: string;
+}
+
+/** Declares a solution's certificate, for the hostnames it's served at, and their DNS records. */
+function serveDomains(solutionId: string, domains: readonly ServedDomain[]) {
+  const authorizations = domains.map(({ name, domain, hostname }) => {
     const authorization = new gcp.certificatemanager.DnsAuthorization(
-      `${solutionId}-${environment.name}`,
-      {
-        project: platformProject.projectId,
-        name: `${solutionId}-${environment.name}`,
-        domain,
-      },
+      name,
+      { project: platformProject.projectId, name, domain },
       { provider },
     );
 
     new gcp.dns.RecordSet(
-      `${solutionId}-${environment.name}-authorization`,
+      `${name}-authorization`,
       {
         project: platformProject.projectId,
         managedZone: internalZone.name,
@@ -76,13 +119,13 @@ export function hostSolution(
       { provider },
     );
 
-    // The authorization's record hides the zone's wildcard under this domain
+    // The authorization's record hides the zone's wildcard at this domain and under it
     new gcp.dns.RecordSet(
-      `${solutionId}-${environment.name}-wildcard`,
+      hostname === domain ? `${name}-address` : `${name}-wildcard`,
       {
         project: platformProject.projectId,
         managedZone: internalZone.name,
-        name: `*.${domain}.`,
+        name: `${hostname}.`,
         type: 'A',
         ttl: 300,
         rrdatas: [gatewayAddress.address],
@@ -90,7 +133,7 @@ export function hostSolution(
       { provider },
     );
 
-    return { environment, domain, authorization };
+    return authorization;
   });
 
   const certificate = new gcp.certificatemanager.Certificate(
@@ -99,27 +142,25 @@ export function hostSolution(
       project: platformProject.projectId,
       name: solutionId,
       managed: {
-        domains: domains.map(({ domain }) => `*.${domain}`),
-        dnsAuthorizations: domains.map(({ authorization }) => authorization.id),
+        domains: domains.map(({ hostname }) => hostname),
+        dnsAuthorizations: authorizations.map(({ id }) => id),
       },
     },
     { provider },
   );
 
-  for (const { environment, domain } of domains) {
+  for (const { name, hostname } of domains) {
     new gcp.certificatemanager.CertificateMapEntry(
-      `${solutionId}-${environment.name}`,
+      name,
       {
         project: platformProject.projectId,
-        name: `${solutionId}-${environment.name}`,
+        name,
         map: certificateMap.name,
-        hostname: `*.${domain}`,
+        hostname,
         certificates: [certificate.id],
       },
       { provider },
     );
-
-    hostEnvironment(solutionId, reader, environment);
   }
 }
 
@@ -142,11 +183,12 @@ function hostEnvironment(
   environment: HostedEnvironment,
 ) {
   const resourceName = `${solutionId}-${environment.name}`;
+  const namespaceName = environment.namespace ?? resourceName;
   const opts = { provider: kubernetesProvider };
 
   const namespace = new k8s.core.v1.Namespace(
     resourceName,
-    { metadata: { name: resourceName, labels: gatewayAccessLabel } },
+    { metadata: { name: namespaceName, labels: gatewayAccessLabel } },
     opts,
   ).metadata.name;
 
@@ -207,7 +249,7 @@ function hostEnvironment(
     pulumi.interpolate`app-provisioner@${environment.projectId}.iam.gserviceaccount.com`;
 
   if (environment.sandboxes !== undefined) {
-    hostSandboxes(resourceName, reader, environment.sandboxes.manager);
+    hostSandboxes(namespaceName, reader, environment.sandboxes.manager);
   }
 
   new gcp.projects.IAMMember(

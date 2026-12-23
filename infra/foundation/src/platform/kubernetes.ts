@@ -1,3 +1,4 @@
+import { rootProjectId } from '@medusa/infra-common/rootProject';
 import * as gcp from '@pulumi/gcp';
 import * as k8s from '@pulumi/kubernetes';
 import * as pulumi from '@pulumi/pulumi';
@@ -14,7 +15,7 @@ const accessToken = gcp.organizations.getClientConfigOutput({ provider }).access
 
 /** The foundation's identities, which the bootstrap stack keeps in the root project. */
 const foundationIdentity = (accountId: string) =>
-  `serviceAccount:${accountId}@ms-root-f69f2a6d.iam.gserviceaccount.com`;
+  `serviceAccount:${accountId}@${rootProjectId}.iam.gserviceaccount.com`;
 
 /** The cluster's IAM; its RBAC adds only what namespaces' provisioners may do. */
 const clusterAccess = [
