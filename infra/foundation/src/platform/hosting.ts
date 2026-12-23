@@ -2,7 +2,13 @@ import * as gcp from '@pulumi/gcp';
 import * as k8s from '@pulumi/kubernetes';
 import * as pulumi from '@pulumi/pulumi';
 import { certificateMap, gatewayAccessLabel } from './gateway.ts';
-import { gatewayAddress, internalDomain, internalZone } from './ingress.ts';
+import {
+  allowPastIap,
+  gatewayAddress,
+  internalDomain,
+  internalZone,
+  organizationMembers,
+} from './ingress.ts';
 import { clusterConnector, kubernetesProvider } from './kubernetes.ts';
 import { platformProject, provider } from './project.ts';
 
@@ -40,7 +46,8 @@ export interface HostedEnvironment {
  * Hosts a solution in the shared cluster: a namespace per environment that its provisioner
  * deploys into and its reader previews, admitted to the shared Gateway, and a certificate for the
  * hostnames under each environment's domain. The reader is the email of the service account
- * that previews the solution's stacks.
+ * that previews the solution's stacks. Where the solution turns IAP on, it lets in everyone in the
+ * organization.
  */
 export function hostSolution(
   solutionId: string,
@@ -60,6 +67,13 @@ export function hostSolution(
 
   serveDomains(solutionId, domains);
 
+  allowPastIap(
+    solutionId,
+    organizationMembers,
+    `Hosts of ${solutionId}`,
+    `request.host.endsWith(".${solutionDomain}")`,
+  );
+
   for (const environment of environments) {
     hostEnvironment(solutionId, reader, environment);
   }
@@ -67,7 +81,8 @@ export function hostSolution(
 
 /**
  * Hosts a solution's only environment in the shared cluster, like [hostSolution], but served at
- * the given hosts right under the internal domain, like `<host>.internal.medusa.software`.
+ * the given hosts right under the internal domain, like `<host>.internal.medusa.software`. Where the
+ * solution turns IAP on, it lets in nobody but whom [allowPastIap] names.
  */
 export function hostSolutionAtHosts(
   solutionId: string,

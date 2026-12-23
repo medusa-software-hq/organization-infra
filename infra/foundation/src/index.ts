@@ -7,6 +7,7 @@ import {
   platformProject,
   sharedGateway,
 } from './platform/index.ts';
+import './solutions/aiAccess/accessLog.ts';
 import './solutions/aiAccess/brokers.ts';
 import './solutions/aiAccess/hosting.ts';
 import {

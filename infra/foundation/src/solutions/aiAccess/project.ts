@@ -34,9 +34,9 @@ const environment = solutionProject(
 
 export const aiAccessProject = environment.project;
 
-const { provider } = environment;
+export const { provider } = environment;
 
-const services = solutionBaselineServices(`ai-access-${production.code}`, environment);
+export const services = solutionBaselineServices(`ai-access-${production.code}`, environment);
 
 /**
  * Applies AI Access' stacks, and is the only one that deploys into its namespace: whoever does can
