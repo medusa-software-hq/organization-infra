@@ -26,3 +26,6 @@ export const certificateManagerApi = platformService('certificatemanager.googlea
 
 /** For signing people in before a request reaches the cluster. */
 export const iapApi = platformService('iap.googleapis.com');
+
+/** For copying a solution's logs to its own project. */
+export const loggingApi = platformService('logging.googleapis.com');
