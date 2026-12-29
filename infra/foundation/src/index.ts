@@ -44,7 +44,7 @@ export const platform = {
   gatewayAddress: gatewayAddress.address,
   /** What solutions' HTTPRoutes name as their parent. */
   sharedGateway,
-  /** For the NS records that delegate the zone from the organization's Cloudflare zone. */
+  /** For the NS records that delegate the zone from the organization's domain. */
   internalNameServers: internalZone.nameServers,
 };
 

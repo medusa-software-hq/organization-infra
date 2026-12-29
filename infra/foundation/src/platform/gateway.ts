@@ -17,7 +17,7 @@ export const certificateMap = new gcp.certificatemanager.CertificateMap(
 );
 
 /** The label that admits a namespace's HTTPRoutes to the shared Gateway; only this stack sets it. */
-export const gatewayAccessLabel = { 'platform.medusa.software/gateway-access': 'shared' };
+export const gatewayAccessLabel = { 'platform.medusa-labs.top/gateway-access': 'shared' };
 
 const gatewayNamespace = new k8s.core.v1.Namespace(
   'platform-gateway',
