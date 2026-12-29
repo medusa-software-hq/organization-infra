@@ -3,8 +3,15 @@ import { organizationDomain } from '../organization.ts';
 import { computeApi, dnsApi, iapApi } from './apis.ts';
 import { platformProject, provider } from './project.ts';
 
-/** Where the solutions are served, as `<host>.<solution>.internal.medusa.software`. */
+/** Where the solutions are served, as `<host>.<solution>.internal.medusa-labs.top`. */
 export const internalDomain = `internal.${organizationDomain}`;
+
+/**
+ * Ends the names of what's made for the domain and can't be renamed or moved to another: its DNS
+ * zone and certificates. When the domain changes, new ones are made beside the old, which are
+ * deleted once nothing uses them, rather than clash with them.
+ */
+export const domainSuffix = organizationDomain.replaceAll('.', '-');
 
 /** The address of the one load balancer, which the shared Gateway takes by name. */
 export const gatewayAddress = new gcp.compute.GlobalAddress(
@@ -14,14 +21,14 @@ export const gatewayAddress = new gcp.compute.GlobalAddress(
 );
 
 /**
- * Delegated from the organization's Cloudflare zone, by NS records an admin adds there by hand,
- * so the solutions' DNS needs no Cloudflare token.
+ * Delegated from the organization's domain, by NS records an admin adds by hand where its DNS is
+ * kept, so the solutions' DNS needs no token for it.
  */
 export const internalZone = new gcp.dns.ManagedZone(
-  'platform-internal',
+  `platform-internal-${domainSuffix}`,
   {
     project: platformProject.projectId,
-    name: 'internal',
+    name: `internal-${domainSuffix}`,
     dnsName: `${internalDomain}.`,
     description: 'Where the solutions are served, through the shared Gateway',
   },
@@ -31,7 +38,7 @@ export const internalZone = new gcp.dns.ManagedZone(
 // Names under no other record reach the Gateway. A solution's certificate puts an ACME record
 // under its own name, which hides this wildcard there, so each solution adds its own as well
 new gcp.dns.RecordSet(
-  'platform-internal-wildcard',
+  `platform-internal-wildcard-${domainSuffix}`,
   {
     project: platformProject.projectId,
     managedZone: internalZone.name,

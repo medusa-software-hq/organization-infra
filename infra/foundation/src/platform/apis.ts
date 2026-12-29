@@ -18,7 +18,7 @@ export const computeApi = platformService('compute.googleapis.com');
 /** For the shared cluster. */
 export const containerApi = platformService('container.googleapis.com');
 
-/** For the `internal.medusa.software` zone. */
+/** For the `internal.medusa-labs.top` zone. */
 export const dnsApi = platformService('dns.googleapis.com');
 
 /** For the solutions' certificates, which the shared Gateway serves from one map. */

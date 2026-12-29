@@ -4,6 +4,7 @@ import * as pulumi from '@pulumi/pulumi';
 import { certificateMap, gatewayAccessLabel } from './gateway.ts';
 import {
   allowPastIap,
+  domainSuffix,
   gatewayAddress,
   internalDomain,
   internalZone,
@@ -23,7 +24,7 @@ export interface HostedEnvironment {
   readonly namespace?: string;
   /**
    * The environment's label under the solution's domain, like `staging` in
-   * `app.staging.codefarm.internal.medusa.software`; none serves it at the solution's own domain.
+   * `app.staging.codefarm.internal.medusa-labs.top`; none serves it at the solution's own domain.
    */
   readonly subdomain?: string;
   /** The environment's project, whose deployer deploys into the namespace. */
@@ -81,7 +82,7 @@ export function hostSolution(
 
 /**
  * Hosts a solution's only environment in the shared cluster, like [hostSolution], but served at
- * the given hosts right under the internal domain, like `<host>.internal.medusa.software`. Where the
+ * the given hosts right under the internal domain, like `<host>.internal.medusa-labs.top`. Where the
  * solution turns IAP on, it lets in nobody but whom [allowPastIap] names.
  */
 export function hostSolutionAtHosts(
@@ -114,7 +115,11 @@ interface ServedDomain {
 
 /** Declares a solution's certificate, for the hostnames it's served at, and their DNS records. */
 function serveDomains(solutionId: string, domains: readonly ServedDomain[]) {
-  const authorizations = domains.map(({ name, domain, hostname }) => {
+  const certificateName = `${solutionId}-${domainSuffix}`;
+
+  const authorizations = domains.map(({ name: servedName, domain, hostname }) => {
+    const name = `${servedName}-${domainSuffix}`;
+
     const authorization = new gcp.certificatemanager.DnsAuthorization(
       name,
       { project: platformProject.projectId, name, domain },
@@ -152,10 +157,10 @@ function serveDomains(solutionId: string, domains: readonly ServedDomain[]) {
   });
 
   const certificate = new gcp.certificatemanager.Certificate(
-    solutionId,
+    certificateName,
     {
       project: platformProject.projectId,
-      name: solutionId,
+      name: certificateName,
       managed: {
         domains: domains.map(({ hostname }) => hostname),
         dnsAuthorizations: authorizations.map(({ id }) => id),
@@ -164,7 +169,9 @@ function serveDomains(solutionId: string, domains: readonly ServedDomain[]) {
     { provider },
   );
 
-  for (const { name, hostname } of domains) {
+  for (const { name: servedName, hostname } of domains) {
+    const name = `${servedName}-${domainSuffix}`;
+
     new gcp.certificatemanager.CertificateMapEntry(
       name,
       {
