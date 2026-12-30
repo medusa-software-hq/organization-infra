@@ -20,7 +20,7 @@ export const codefarmGen3: Solution = { id: 'codefarm-gen3', name: 'Codefarm gen
 /** The repository of gen3's infrastructure: its base stack. */
 export const codefarmGen3InfraRepository: GithubRepository = {
   name: 'codefarm-gen3-infra',
-  id: 'TODO',
+  id: '1518276315',
 };
 
 export const codefarmGen3Folder = solutionFolder(codefarmGen3);
