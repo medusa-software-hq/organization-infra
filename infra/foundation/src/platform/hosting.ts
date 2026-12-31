@@ -10,7 +10,7 @@ import {
   internalZone,
   organizationMembers,
 } from './ingress.ts';
-import { clusterConnector, kubernetesProvider } from './kubernetes.ts';
+import { backendServiceViewer, clusterConnector, kubernetesProvider } from './kubernetes.ts';
 import { platformProject, provider } from './project.ts';
 
 /** The ranges the load balancer's proxies and health checks reach the pods from. */
@@ -279,6 +279,17 @@ function hostEnvironment(
     {
       project: platformProject.projectId,
       role: clusterConnector.name,
+      member: pulumi.interpolate`serviceAccount:${provisioner}`,
+    },
+    { provider },
+  );
+
+  // Tells the app, as it's deployed, what audience IAP's tokens for it have
+  new gcp.projects.IAMMember(
+    `${resourceName}-app-provisioner-backend-service-viewer`,
+    {
+      project: platformProject.projectId,
+      role: backendServiceViewer.name,
       member: pulumi.interpolate`serviceAccount:${provisioner}`,
     },
     { provider },
