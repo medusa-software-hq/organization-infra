@@ -82,3 +82,19 @@ export const clusterConnector = new gcp.projects.IAMCustomRole(
   },
   { provider, dependsOn: [iamApi] },
 );
+
+/**
+ * Lets a member find the backend services GKE makes for the Services behind the shared Gateway.
+ * IAP's tokens name them by ID as their audience, which an app needs to check the tokens.
+ */
+export const backendServiceViewer = new gcp.projects.IAMCustomRole(
+  'platform-backend-service-viewer',
+  {
+    project: platformProject.projectId,
+    roleId: 'backendServiceViewer',
+    title: 'Backend service viewer',
+    description: "Finds the backend services that IAP's tokens name as their audience",
+    permissions: ['compute.backendServices.get', 'compute.backendServices.list'],
+  },
+  { provider, dependsOn: [iamApi] },
+);
